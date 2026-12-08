@@ -1,6 +1,7 @@
 <?php
 
 include_once __DIR__ . "/../../../../utils/function/database.php";
+include_once __DIR__ . "/../../../../utils/function/leituras_unicas.php";
 
 $result_status = false;
 $result_error  = null;
@@ -33,23 +34,33 @@ function GetMethod() {
         return;
     }
 
+    // Mesmo título + mesmo autor no mesmo ano (ex.: físico e ebook) conta como UMA leitura
+    // (ver utils/function/leituras_unicas.php).
+    // A natureza vem de um único registro de Livros (OUTER APPLY TOP 1) para não duplicar linhas
+    // quando o livro está cadastrado mais de uma vez (ex.: "Compra kindle" e "Estante").
     $sql = "
-        SELECT
+    SELECT
         l.id,
         l.titulo,
         l.autor,
-        lv.natureza,   -- natureza correta vem da tabela Livros
+        lv.natureza,
         l.tipo_leitura,
         l.paginas,
         l.avaliacao,
         l.data_inicio,
         l.data_fim,
         DATEDIFF(day, l.data_inicio, l.data_fim) AS tempo_dias
-    FROM [Biblioteca].[dbo].[Leituras] l
-    LEFT JOIN [Biblioteca].[dbo].[Livros] lv
-        ON lv.titulo = l.titulo
-    WHERE l.data_fim IS NOT NULL
-      AND YEAR(l.data_fim) = :ano
+    FROM " . sqlLeiturasUnicas() . " AS l
+    OUTER APPLY (
+        SELECT TOP 1 lv2.natureza
+        FROM [Biblioteca].[dbo].[Livros] lv2
+        WHERE LOWER(LTRIM(RTRIM(lv2.titulo))) = LOWER(LTRIM(RTRIM(l.titulo)))
+        ORDER BY
+            CASE WHEN LOWER(LTRIM(RTRIM(ISNULL(lv2.autor, '')))) = LOWER(LTRIM(RTRIM(ISNULL(l.autor, '')))) THEN 0 ELSE 1 END,
+            CASE WHEN UPPER(lv2.natureza) = 'TAG' THEN 0 ELSE 1 END,
+            lv2.id
+    ) lv
+    WHERE YEAR(l.data_fim) = :ano
     ORDER BY l.data_fim ASC
 ";
     try {

@@ -1,5 +1,6 @@
 <?php
 include_once __DIR__ . "/../../../../utils/function/database.php";
+include_once __DIR__ . "/../../../../utils/function/atualizar_status_tabela.php";
 
 $result_status = false;
 $result_error  = null;
@@ -334,6 +335,23 @@ function PostMethod() {
                      WHERE id = :id_livro",
                     [':id_livro' => (int)$id]
                 );
+            } catch (Exception $e) {
+                // silencioso
+            }
+
+            // Grava em Livros: status, mes_leitura, ano_leitura, mes_ano_leitura, avaliacao
+            try {
+                $leituraConcluida = $db->GetOne(
+                    "SELECT TOP 1 id FROM [Biblioteca].[dbo].[Leituras]
+                     WHERE id_livros = :id_livro
+                       AND id_local_leitura = :id_local
+                       AND data_fim IS NOT NULL
+                     ORDER BY data_fim DESC, id DESC",
+                    [':id_livro' => (int)$id, ':id_local' => $id_local_leitura]
+                );
+                if ($leituraConcluida) {
+                    atualizarLivroConcluido($db, (int)$leituraConcluida['id']);
+                }
             } catch (Exception $e) {
                 // silencioso
             }

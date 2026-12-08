@@ -87,17 +87,12 @@
           <div class="linha">
             <div class="grupo">
               <label>Status</label>
+              <!-- Só Não Lido / Lido: "Lendo" é registrado em Minhas Leituras / Atualizar Leituras -->
               <select name="status" id="status_novo"
-                      onchange="
-                        const v = this.value;
-                        document.getElementById('grupo_mes_novo').style.display = v === 'Lido' ? '' : 'none';
-                        document.getElementById('grupo_data_inicio_lendo').style.display = v === 'Lendo' ? '' : 'none';
-                      ">
+                      onchange="document.getElementById('grupo_mes_novo').style.display = this.value === 'Lido' ? '' : 'none'">
                 <option value="">Selecione</option>
-                <option value="Lido">Lido</option>
                 <option value="Não Lido">Não Lido</option>
-                <option value="Lendo">Lendo</option>
-                <option value="A começar">A começar</option>
+                <option value="Lido">Lido</option>
               </select>
             </div>
             <div class="grupo">
@@ -117,14 +112,6 @@
             <div class="grupo">
               <label>Mês de Leitura</label>
               <input type="month" name="mes_leitura" id="mes_leitura_novo">
-            </div>
-          </div>
-
-          <div id="grupo_data_inicio_lendo" class="linha" style="display:none">
-            <div class="grupo">
-              <label>Data de Início da Leitura <span class="text-danger">*</span></label>
-              <input type="date" name="data_inicio_leitura" id="data_inicio_leitura_novo">
-              <small class="text-muted">Será registrado automaticamente em Leituras em Andamento.</small>
             </div>
           </div>
 

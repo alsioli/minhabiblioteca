@@ -103,36 +103,7 @@ function PostMethod() {
             }
 
             // 2. Atualiza Livros: status, mes_leitura, ano_leitura, mes_ano_leitura, avaliacao
-            if (!empty($titulo)) {
-                $whereAutor = !empty($autor) ? "AND autor = :autor" : '';
-                $paramsLivros = [
-                    ':mes_ano'  => $mes_ano_leitura,
-                    ':ano'      => $ano_leitura,
-                    ':aval'     => $aval,
-                    ':titulo'   => $titulo,
-                ];
-                if (!empty($autor)) $paramsLivros[':autor'] = $autor;
-
-                try {
-                    $db->ExecuteNonQuery("
-                        UPDATE [Biblioteca].[dbo].[Livros]
-                        SET [status]          = 'Lido',
-                            [mes_leitura]     = :mes_ano,
-                            [ano_leitura]     = :ano,
-                            [mes_ano_leitura] = :mes_ano,
-                            [avaliacao]       = :aval
-                        WHERE titulo = :titulo {$whereAutor}
-                    ", $paramsLivros);
-                } catch (Exception $e) {
-                    // Fallback: colunas novas podem não existir ainda
-                    $db->ExecuteNonQuery("
-                        UPDATE [Biblioteca].[dbo].[Livros]
-                        SET [status]      = 'Lido',
-                            [mes_leitura] = :mes_ano
-                        WHERE titulo = :titulo {$whereAutor}
-                    ", array_intersect_key($paramsLivros, array_flip([':mes_ano', ':titulo', ':autor'])));
-                }
-            }
+            atualizarLivroConcluido($db, $id);
 
             // 3. Atualiza status na tabela da plataforma
             atualizarStatusNaTabela($db, $local_leitura, $titulo, $autor, 'Lido');

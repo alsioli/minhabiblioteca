@@ -1,6 +1,7 @@
 <?php
 
 include_once __DIR__ . "/../../../../utils/function/database.php";
+include_once __DIR__ . "/../../../../utils/function/leituras_unicas.php";
 
 $result_status = false;
 $result_error  = null;
@@ -50,7 +51,7 @@ function GetMethod() {
             data_inicio,
             data_fim,
             DATEDIFF(day, data_inicio, data_fim) AS tempo_dias
-        FROM [Biblioteca].[dbo].[Leituras]
+        FROM " . sqlLeiturasUnicas() . " AS lu
         WHERE data_fim IS NOT NULL
           AND YEAR(data_fim)  = $ano 
           AND MONTH(data_fim) = $mes_num

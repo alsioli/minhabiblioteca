@@ -38,6 +38,11 @@ $TABELAS_PERMITIDAS = [
     'LivrosKindleUnlimited'                         => '[Biblioteca].[dbo].[LivrosKindleUnlimited]',
     '[Biblioteca].[dbo].[LivrosKindleUnlimited]'    => '[Biblioteca].[dbo].[LivrosKindleUnlimited]',
 
+    // ── Scribd ────────────────────────────────────────────────────
+    'dbo.LivrosScribd'                      => '[Biblioteca].[dbo].[LivrosScribd]',
+    'LivrosScribd'                          => '[Biblioteca].[dbo].[LivrosScribd]',
+    '[Biblioteca].[dbo].[LivrosScribd]'     => '[Biblioteca].[dbo].[LivrosScribd]',
+
     // ── Emprestimos ─────────────────────────────────────────
     'dbo.LivrosEmprestimos'                     => '[Biblioteca].[dbo].[LivrosEmprestimos]',
     'LivrosEmprestimos'                         => '[Biblioteca].[dbo].[LivrosEmprestimos]',

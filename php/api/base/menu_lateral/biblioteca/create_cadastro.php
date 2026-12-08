@@ -81,6 +81,16 @@ function PostMethod() {
         }
     }
 
+    // Cadastro só aceita Não Lido ou Lido. "Lendo" é registrado em
+    // Minhas Leituras / Atualizar Leituras, que criam a leitura em andamento.
+    $statusCad = trim($data['status'] ?? '');
+    if ($statusCad !== '' && !in_array($statusCad, ['Não Lido', 'Lido'], true)) {
+        $result_status = false;
+        $result_error  = 'No cadastro, o status deve ser Não Lido ou Lido. '
+                       . 'Para iniciar a leitura, use Minhas Leituras.';
+        return;
+    }
+
     // Campos comuns a todas as tabelas
     $map = [
         'titulo'      => 'titulo',
@@ -127,6 +137,11 @@ function PostMethod() {
 
     // Processa codigo/tipo_codigo somente para a tabela Biblioteca
     if ($localCadastro === 'Biblioteca') {
+        // Em Livros, tipo_midia guarda a origem ('Biblioteca'); o formato
+        // (Ebook, Brochura...) fica em tipo_edicao. O formulário da Biblioteca
+        // não tem campo tipo_midia, então ele é preenchido aqui.
+        $dadosCorrigidos['tipo_midia'] = 'Biblioteca';
+
         // mes_leitura (YYYY-MM) → coluna mes_leitura + derivar mes e ano (só existem em Livros)
         $mesLeitura = trim($data['mes_leitura'] ?? '');
         if ($mesLeitura !== '' && preg_match('/^(\d{4})-(\d{2})$/', $mesLeitura, $ml)) {
@@ -199,83 +214,6 @@ function PostMethod() {
             garantirAutor($db, $data['autor'] ?? '', $data['sexo_autor'] ?? '',
                           $data['raca'] ?? '', $data['nacionalidade'] ?? '');
         } catch (Throwable $e) { /* não falha o salvamento do livro */ }
-
-        // Se status = 'Lendo' e data_inicio_leitura foi informado, registra em Leituras e LeiturasEmAndamento
-        $statusVal   = trim($data['status']               ?? '');
-        $dataInicio  = trim($data['data_inicio_leitura']  ?? '');
-        $tituloVal   = trim($data['titulo']               ?? '');
-        $autorVal    = trim($data['autor']                ?? '');
-        $paginasVal  = trim($data['paginas']              ?? '');
-        $tipoMidia   = trim($data['tipo_midia']           ?? '');
-        $localLeitura = $localCadastro;
-
-        if (strtolower($statusVal) === 'lendo' && $dataInicio !== '' && $tituloVal !== '') {
-            $dtObj = DateTime::createFromFormat('Y-m-d', $dataInicio);
-            if ($dtObj) {
-                $mesLeitura = $dtObj->format('m/Y');
-
-                $camposL = ['titulo', 'autor', 'mes', 'data_inicio', 'local_leitura'];
-                $valsL   = [
-                    $tituloVal,
-                    $autorVal ?: null,
-                    $mesLeitura,
-                    $dataInicio,
-                    $localLeitura,
-                ];
-                if ($paginasVal !== '') { $camposL[] = 'paginas'; $valsL[] = (int)$paginasVal; }
-                if ($tipoMidia  !== '') { $camposL[] = 'tipo_midia'; $valsL[] = $tipoMidia; }
-
-                $colListL = implode(', ', array_map(fn($c) => "[{$c}]", $camposL));
-                $phListL  = implode(', ', array_map(fn($i) => ':lp'.$i, range(0, count($camposL)-1)));
-                $paramsL  = [];
-                foreach ($valsL as $i => $v) { $paramsL[':lp'.$i] = $v; }
-
-                $idLeitura = null;
-                try {
-                    $rowL = $db->GetOne(
-                        "INSERT INTO [Biblioteca].[dbo].[Leituras] ({$colListL}) OUTPUT INSERTED.id VALUES ({$phListL})",
-                        $paramsL
-                    );
-                    $idLeitura = $rowL['id'] ?? null;
-                } catch (Exception $e) {
-                    // Tenta sem local_leitura
-                    $camposL2 = array_filter($camposL, fn($c) => $c !== 'local_leitura');
-                    $camposL2 = array_values($camposL2);
-                    $valsL2   = array_slice($valsL, 0, count($camposL2));
-                    $colL2    = implode(', ', array_map(fn($c) => "[{$c}]", $camposL2));
-                    $phL2     = implode(', ', array_map(fn($i) => ':lp2'.$i, range(0, count($camposL2)-1)));
-                    $pL2      = [];
-                    foreach ($valsL2 as $i => $v) { $pL2[':lp2'.$i] = $v; }
-                    try {
-                        $rowL = $db->GetOne(
-                            "INSERT INTO [Biblioteca].[dbo].[Leituras] ({$colL2}) OUTPUT INSERTED.id VALUES ({$phL2})",
-                            $pL2
-                        );
-                        $idLeitura = $rowL['id'] ?? null;
-                    } catch (Exception $e2) { /* silencioso */ }
-                }
-
-                if ($idLeitura) {
-                    try {
-                        $db->ExecuteNonQuery("
-                            INSERT INTO [Biblioteca].[dbo].[LeiturasEmAndamento]
-                                (id_leitura, titulo, autor, paginas, tipo_midia, data_inicio,
-                                 dt_alteracao, tipo_input, percentual, pagina_atual, tempo_leitura)
-                            VALUES
-                                (:la0, :la1, :la2, :la3, :la4, :la5,
-                                 GETDATE(), 'percentual', 0, 0, 0)
-                        ", [
-                            ':la0' => (int)$idLeitura,
-                            ':la1' => $tituloVal,
-                            ':la2' => $autorVal ?: null,
-                            ':la3' => $paginasVal !== '' ? (int)$paginasVal : null,
-                            ':la4' => $tipoMidia ?: null,
-                            ':la5' => $dataInicio,
-                        ]);
-                    } catch (Exception $e) { /* silencioso */ }
-                }
-            }
-        }
 
     } catch (Exception $e) {
         $result_status = false;

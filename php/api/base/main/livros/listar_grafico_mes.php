@@ -1,6 +1,7 @@
 <?php
 
 include_once __DIR__ . "/../../../../utils/function/database.php";
+include_once __DIR__ . "/../../../../utils/function/leituras_unicas.php";
 
 $result_status = false;
 $result_error  = null;
@@ -36,7 +37,7 @@ function GetMethod() {
                 YEAR(data_fim)              AS ano,
                 MONTH(data_fim)             AS mes_num,
                 COUNT(*)                    AS total
-            FROM [Biblioteca].[dbo].[Leituras]
+            FROM " . sqlLeiturasUnicas() . " AS lu
             WHERE data_fim IS NOT NULL
             GROUP BY FORMAT(data_fim, 'MM/yyyy'), YEAR(data_fim), MONTH(data_fim)
             ORDER BY YEAR(data_fim) ASC, MONTH(data_fim) ASC
@@ -49,7 +50,7 @@ function GetMethod() {
                 YEAR(data_fim)              AS ano,
                 MONTH(data_fim)             AS mes_num,
                 COUNT(*)                    AS total
-            FROM [Biblioteca].[dbo].[Leituras]
+            FROM " . sqlLeiturasUnicas() . " AS lu
             WHERE data_fim IS NOT NULL
             GROUP BY FORMAT(data_fim, 'MM/yyyy'), YEAR(data_fim), MONTH(data_fim)
             ORDER BY YEAR(data_fim) ASC, MONTH(data_fim) ASC

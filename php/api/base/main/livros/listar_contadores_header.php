@@ -1,6 +1,7 @@
 <?php
 
 include_once __DIR__ . "/../../../../utils/function/database.php";
+include_once __DIR__ . "/../../../../utils/function/leituras_unicas.php";
 
 $result_status = false;
 $result_error  = null;
@@ -62,7 +63,7 @@ function GetMethod() {
                 SUM(CASE WHEN (iAno) = :a0 THEN 1 ELSE 0 END) AS y0,
                 SUM(CASE WHEN (iAno) = :a1 THEN 1 ELSE 0 END) AS y1,
                 SUM(CASE WHEN (iAno) = :a2 THEN 1 ELSE 0 END) AS y2
-            FROM [Biblioteca].[dbo].[Leituras]
+            FROM " . sqlLeiturasUnicas() . " AS lu
             WHERE data_fim IS NOT NULL
         ";
         $rowAnos = $db->GetOne($sqlAnos, [':a0' => $a0, ':a1' => $a1, ':a2' => $a2]);
@@ -76,7 +77,7 @@ function GetMethod() {
         // ── Card 2: Média mensal — últimos 12 meses ────────────────
         $sqlMedia = "
             SELECT COUNT(*) AS total
-            FROM [Biblioteca].[dbo].[Leituras]
+            FROM " . sqlLeiturasUnicas() . " AS lu
             WHERE data_fim IS NOT NULL
               AND data_fim >= :startDate
               AND data_fim <= :endDate
@@ -89,7 +90,7 @@ function GetMethod() {
           // ── Card 4: Lidos no mês anterior ────────────────
         $sqlMedia = "
             SELECT COUNT(*) AS total
-            FROM [Biblioteca].[dbo].[Leituras]
+            FROM " . sqlLeiturasUnicas() . " AS lu
             WHERE data_fim IS NOT NULL
               AND data_fim >= :startDateMA
               AND data_fim <= :endDateMA

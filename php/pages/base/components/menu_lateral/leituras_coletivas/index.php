@@ -76,6 +76,33 @@
   </div>
 </div>
 
+<!-- Modal Cronograma Mensal (abre ao clicar numa linha do cronograma) -->
+<div class="modal fade" id="modalCronogramaMes" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">
+    <div class="modal-content">
+
+      <div class="cabecalho-biblioteca-modal modal-header">
+        <div>
+          <h5 class="modal-title mb-0">Cronograma Mensal</h5>
+          <small id="cronogramaMesSubtitulo"></small>
+        </div>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Fechar">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div id="tabelaCronogramaMes"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-dismiss="modal">Fechar</button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
 <!-- Modal Editar Cronograma LC -->
 <div class="modal fade" id="modalEditarCronogramaLC" tabindex="-1" role="dialog" aria-hidden="true">
   <div class="modal-dialog" role="document">

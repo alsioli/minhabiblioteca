@@ -459,7 +459,8 @@ window.minhas_leituras = {
                 return;
             }
 
-            $('#modalComecarLivro').modal('hide');
+            // Limpa o formulário e mantém o modal aberto para um novo cadastro
+            this._limparFormulario();
 
             // Atualiza situacao no CronogramaLCs se iniciado via cronograma
             if (this._cronograma_lc_id) {
@@ -490,6 +491,38 @@ window.minhas_leituras = {
             console.error('Erro ao salvar leitura:', e);
             this._mostrarMensagem('danger', 'Erro inesperado. Tente novamente.');
         }
+    },
+
+    // Limpa todos os campos do modal "Começando um Novo Livro" sem recarregar os selects
+    _limparFormulario: function () {
+        this._tabelaSelecionada = '';
+        this._localSelecionado  = '';
+        this._listaResultados   = [];
+
+        $('#cl_local').val('').closest('fieldset').show();
+
+        $('#cl_secao_livro').addClass('d-none');
+        $('#cl_secao_dados').addClass('d-none');
+        $('#cl_livro_selecionado').addClass('d-none');
+        $('#cl_busca_wrapper').show();
+        $('#cl_resultados').empty();
+        $('#cl_nao_encontrado').addClass('d-none');
+        $('#cl_mensagem').empty();
+        $('#cl_busca_titulo').val('');
+
+        $('#cl_livro_id, #cl_livro_local, #cl_livro_titulo, #cl_livro_autor, #cl_livro_paginas, ' +
+          '#cl_livro_sexo_autor, #cl_livro_pais, #cl_livro_raca, #cl_livro_tema').val('');
+        $('#cl_titulo_display, #cl_autor_display, #cl_paginas_display, #cl_tema_display').text('');
+
+        $('#cl_tipo_midia').val('');
+        $('#cl_data_inicio').val('');
+        $('#cl_mes_display').text('—');
+        $('#cl_natureza').val('');
+        $('#cl_lc_grupo').val('');
+        $('#cl_desafio').val('');
+        $('#cl_sub_lc').addClass('d-none');
+        $('#cl_sub_desafio').addClass('d-none');
+        $('#cl_avaliacao').val('');
     },
 
     _mostrarMensagem: function (tipo, texto) {

@@ -1,6 +1,7 @@
 <?php
 
 include_once __DIR__ . "/../../../../utils/function/database.php";
+include_once __DIR__ . "/../../../../utils/function/leituras_unicas.php";
 
 $result_status = false;
 $result_error  = null;
@@ -40,7 +41,7 @@ function GetMethod() {
             mes,
             avaliacao,
             bAtivo
-        FROM [Biblioteca].[dbo].[Leituras]
+        FROM " . sqlLeiturasUnicas(false) . " AS lu
         ORDER BY titulo ASC
     ";
 

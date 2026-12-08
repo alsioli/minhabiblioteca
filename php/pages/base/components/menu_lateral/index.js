@@ -1774,6 +1774,21 @@ let menuLateral = {
             .fail(function () { console.error('Erro ao carregar script Desafios.'); });
     },
 
+    abrirPremiosDesafios: function () {
+        this._carregarCSSCronograma();
+        $('#mainConteudo').html(`
+            <div class="container-fluid mt-4">
+                <h3 class="mb-3">Prêmios Literários</h3>
+                <div id="premiosDesafiosContainer"></div>
+            </div>
+        `);
+        $.getScript('/php/pages/base/components/menu_lateral/desafios/index.js')
+            .done(function () {
+                if (window.desafios) desafios.carregarPremios();
+            })
+            .fail(function () { console.error('Erro ao carregar script Desafios.'); });
+    },
+
     abrirModalLivroDesafio: function () {
         this._carregarDesafiosScript(function () {
             if (window.desafios) {

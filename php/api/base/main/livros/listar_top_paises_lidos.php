@@ -7,6 +7,7 @@
  */
 
 include_once __DIR__ . "/../../../../utils/function/database.php";
+include_once __DIR__ . "/../../../../utils/function/leituras_unicas.php";
 
 $result_status = false;
 $result_error  = null;
@@ -35,7 +36,7 @@ function GetMethod() {
         // Anos com leituras concluídas (para o seletor do card)
         $rowsAnos = $db->GetMany("
             SELECT DISTINCT YEAR(data_fim) AS ano
-            FROM [Biblioteca].[dbo].[Leituras]
+            FROM " . sqlLeiturasUnicas() . " AS lu
             WHERE data_fim IS NOT NULL
             ORDER BY ano DESC
         ");
@@ -50,7 +51,7 @@ function GetMethod() {
             SELECT TOP 5
                 TRIM(pais) AS pais,
                 COUNT(*)   AS total
-            FROM [Biblioteca].[dbo].[Leituras]
+            FROM " . sqlLeiturasUnicas() . " AS lu
             WHERE data_fim IS NOT NULL
               AND YEAR(data_fim) = :ano
               AND pais IS NOT NULL

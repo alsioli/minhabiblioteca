@@ -1,6 +1,7 @@
 <?php
 
 include_once __DIR__ . "/../../../../utils/function/database.php";
+include_once __DIR__ . "/../../../../utils/function/leituras_unicas.php";
 
 $result_status = false;
 $result_error  = null;
@@ -34,7 +35,7 @@ function GetMethod() {
             avaliacao,
             mes                                         AS mes_leitura,
             CONVERT(VARCHAR(7), data_fim, 126)          AS data_fim_fmt
-        FROM [Biblioteca].[dbo].[Leituras]
+        FROM " . sqlLeiturasUnicas() . " AS lu
         WHERE FLOOR(ISNULL(avaliacao, 0)) = 5
           AND data_fim IS NOT NULL
           AND YEAR(data_fim) = 2026

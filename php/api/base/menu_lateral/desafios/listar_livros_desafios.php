@@ -59,26 +59,79 @@ function GetMethod() {
             FROM [Biblioteca].[dbo].[Desafio50Antes50] d50
             LEFT JOIN lt ON lt.titulo = d50.titulo
 
+            -- DesafioPrompts foi finalizado: não é mais listado aqui
+            -- (os dados continuam na tabela, apenas não aparecem).
+
             UNION ALL
 
-            -- ── DesafioPrompts: todas as opções de cada prompt ──────────
+            -- ── Romance_Vencedor_Jabuti: todos os romances premiados ────
             SELECT
-                'PROMPT'                           AS origem,
-                dp.tematica,
-                dp.titulo,
-                COALESCE(lt.autor, dp.autor)       AS autor,
+                'JABUTI'                           AS origem,
+                N'Ganhador - Romance - Jabuti'     AS tematica,
+                rj.Obra                            AS titulo,
+                COALESCE(lt.autor, rj.Autor)       AS autor,
                 CASE
                     WHEN lt.data_fim IS NOT NULL THEN 'Lido'
                     WHEN lt.titulo   IS NOT NULL THEN 'Lendo'
-                    ELSE ISNULL(dp.status, 'Não Lido')
+                    ELSE 'Não Lido'
                 END                                AS status_leitura,
                 lt.data_fim                        AS data_ordem,
-                dp.id                              AS seq_origem,
-                dp.categoria,
-                dp.tema,
-                dp.paginas
-            FROM [Biblioteca].[dbo].[DesafioPrompts] dp
-            LEFT JOIN lt ON lt.titulo = dp.titulo
+                rj.Id                              AS seq_origem,
+                CAST(rj.Ano AS NVARCHAR(4))
+                    + CASE WHEN rj.Colocacao IS NOT NULL
+                           THEN N' - ' + CAST(rj.Colocacao AS NVARCHAR(2)) + N'º lugar'
+                           ELSE N''
+                      END                          AS categoria,
+                NULL                               AS tema,
+                NULL                               AS paginas
+            FROM [Biblioteca].[dbo].[Romance_Vencedor_Jabuti] rj
+            LEFT JOIN lt ON lt.titulo = rj.Obra
+
+            UNION ALL
+
+            -- ── DesafioSignos: todas as opções de cada signo ────────────
+            SELECT
+                'SIGNOS'                           AS origem,
+                N'Desafio 2027 - Signos'           AS tematica,
+                ds.Titulo                          AS titulo,
+                COALESCE(lt.autor, ds.Autor)       AS autor,
+                CASE
+                    WHEN lt.data_fim IS NOT NULL THEN 'Lido'
+                    WHEN lt.titulo   IS NOT NULL THEN 'Lendo'
+                    ELSE 'Não Lido'
+                END                                AS status_leitura,
+                lt.data_fim                        AS data_ordem,
+                ds.Id                              AS seq_origem,
+                ds.Signo + N' - ' + ds.TemaSigno   AS categoria,
+                ds.Tema                            AS tema,
+                ds.Paginas                         AS paginas
+            FROM [Biblioteca].[dbo].[DesafioSignos] ds
+            LEFT JOIN lt ON lt.titulo = ds.Titulo
+
+            UNION ALL
+
+            -- ── GanhadoresNobelLiteratura: só laureados com livro definido
+            SELECT
+                'NOBEL'                            AS origem,
+                N'Premio Nobel de Literatura'      AS tematica,  -- igual ao nome em ListaDesafios
+                gn.[Título]                        AS titulo,
+                COALESCE(lt.autor, NULLIF(LTRIM(RTRIM(gn.Autor)), N''), gn.Laureado) AS autor,
+                CASE
+                    WHEN lt.data_fim IS NOT NULL THEN 'Lido'
+                    WHEN lt.titulo   IS NOT NULL THEN 'Lendo'
+                    ELSE ISNULL(gn.Status, 'Não Lido')
+                END                                AS status_leitura,
+                lt.data_fim                        AS data_ordem,
+                -- Ordem por ano e laureado (o Id não é sequencial: livros
+                -- incluídos depois ficam com Id maior)
+                ROW_NUMBER() OVER (ORDER BY gn.Ano, gn.Laureado, gn.[Título]) AS seq_origem,
+                CAST(gn.Ano AS NVARCHAR(4)) + N' - ' + gn.Laureado
+                    + ISNULL(N' (' + gn.Pais + N')', N'') AS categoria,
+                gn.Tema                            AS tema,
+                gn.Paginas                         AS paginas
+            FROM [Biblioteca].[dbo].[GanhadoresNobelLiteratura] gn
+            LEFT JOIN lt ON lt.titulo = gn.[Título]
+            WHERE NULLIF(LTRIM(RTRIM(gn.[Título])), N'') IS NOT NULL
 
         ),
         marcado AS (
@@ -89,12 +142,12 @@ function GetMethod() {
             FROM base b
         ),
         filtrado AS (
-            -- Desafio50Antes50 mostra sempre a lista completa.
-            -- DesafioPrompts: se o prompt (categoria) já tem um livro lido,
-            -- esconde as demais opções daquele prompt.
+            -- Desafio50Antes50, Jabuti e Nobel mostram sempre a lista completa.
+            -- DesafioSignos: se o signo (categoria) já tem um livro lido,
+            -- esconde as demais opções daquele signo.
             SELECT *
             FROM marcado
-            WHERE origem = 'D50'
+            WHERE origem <> 'SIGNOS'
                OR lidos_categoria = 0
                OR status_leitura = 'Lido'
         )
@@ -104,8 +157,10 @@ function GetMethod() {
             ROW_NUMBER() OVER (
                 PARTITION BY tematica
                 ORDER BY
-                    CASE WHEN data_ordem IS NULL THEN 1 ELSE 0 END,
-                    data_ordem  ASC,
+                    -- Nobel: só ano e laureado (seq_origem); demais: lidos primeiro, por data
+                    CASE WHEN origem = 'NOBEL'      THEN 0
+                         WHEN data_ordem IS NULL    THEN 1 ELSE 0 END,
+                    CASE WHEN origem = 'NOBEL' THEN NULL ELSE data_ordem END ASC,
                     seq_origem  ASC,
                     titulo      ASC
             ) AS sequencia,

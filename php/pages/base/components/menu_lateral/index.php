@@ -76,6 +76,7 @@
                 <li><a class="btn-submenu" href="#" onclick="menuLateral.abrirAcompanhamentoDesafios()">Acompanhamento de desafios</a></li>
                 <li><a class="btn-submenu" href="#" onclick="menuLateral.abrirDesafiosAndamento()">Desafios em andamento</a></li>
                 <li><a class="btn-submenu" href="#" onclick="menuLateral.abrirLivrosDesafios()">Livros dos desafios</a></li>
+                <li><a class="btn-submenu" href="#" onclick="menuLateral.abrirPremiosDesafios()">Prêmios literários</a></li>
             </ul>
         </div>
 

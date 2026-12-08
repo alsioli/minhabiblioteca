@@ -257,6 +257,11 @@ function PostMethod() {
 
                 atualizarStatusNaTabela($db, $local_leitura, $titulo, $autor, 'Lido');
 
+                // Grava em Livros: status, mes_leitura, ano_leitura, mes_ano_leitura, avaliacao
+                if ($leituraAberta) {
+                    atualizarLivroConcluido($db, (int)$leituraAberta['id']);
+                }
+
                 try {
                     $db->ExecuteNonQuery(
                         "UPDATE [Biblioteca].[dbo].[CronogramaLCs]

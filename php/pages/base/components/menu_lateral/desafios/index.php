@@ -197,20 +197,28 @@
         <fieldset class="border rounded p-3 mb-3">
           <legend class="w-auto px-2" style="font-size:0.9rem;font-weight:bold;">Selecionar Livro</legend>
 
-          <div class="form-group mb-0">
-            <label>Nome do Livro <span class="text-danger">*</span></label>
-            <div style="position:relative">
-              <input type="text" id="ld_busca_titulo" class="form-control"
-                     placeholder="Digite pelo menos 3 letras..." autocomplete="off"
-                     oninput="desafios.buscarLivroDesafio(this.value)">
-              <div id="ld_sugestoes"
-                   style="display:none;position:absolute;left:0;right:0;top:100%;z-index:300;
-                          background:#fff;border:1px solid #ced4da;border-top:0;
-                          border-radius:0 0 4px 4px;max-height:220px;overflow-y:auto;
-                          box-shadow:0 4px 8px rgba(0,0,0,.1)"></div>
+          <div class="row">
+            <div class="col-md-4 form-group mb-0">
+              <label for="ld_local">Origem <span class="text-danger">*</span></label>
+              <select id="ld_local" class="form-control" onchange="desafios.onLocalLivroDesafioChange()">
+                <option value="">Selecione a origem...</option>
+              </select>
             </div>
-            <input type="hidden" id="ld_id_leitura">
+            <div class="col-md-8 form-group mb-0">
+              <label for="ld_busca_titulo">Nome do Livro <span class="text-danger">*</span></label>
+              <div style="position:relative">
+                <input type="text" id="ld_busca_titulo" class="form-control"
+                       placeholder="Selecione a origem primeiro" autocomplete="off" disabled
+                       oninput="desafios.buscarLivroDesafio(this.value)">
+                <div id="ld_sugestoes"
+                     style="display:none;position:absolute;left:0;right:0;top:100%;z-index:300;
+                            background:#fff;border:1px solid #ced4da;border-top:0;
+                            border-radius:0 0 4px 4px;max-height:220px;overflow-y:auto;
+                            box-shadow:0 4px 8px rgba(0,0,0,.1)"></div>
+              </div>
+            </div>
           </div>
+          <input type="hidden" id="ld_id_livro">
         </fieldset>
 
         <fieldset class="border rounded p-3 mb-3" id="ld_painel_dados" style="display:none">
@@ -241,8 +249,8 @@
               <input type="text" id="ld_tema" class="form-control" readonly>
             </div>
             <div class="col-md-3 form-group mb-0">
-              <label>Mês de Leitura</label>
-              <input type="text" id="ld_mes" class="form-control" readonly>
+              <label>Status</label>
+              <input type="text" id="ld_status" class="form-control" readonly>
             </div>
           </div>
         </fieldset>

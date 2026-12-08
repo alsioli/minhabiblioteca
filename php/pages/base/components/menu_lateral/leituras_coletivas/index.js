@@ -489,8 +489,11 @@ let leitura_coletiva = {
                 diasStyle = 'background-color:#a5d6a7;';
             }
 
+            const mesKey = (item.mes || '').toString().substring(0, 7); // yyyy-mm
+
             html += `
-                <tr>
+                <tr style="cursor:pointer" title="Ver cronograma do mês"
+                    onclick="leitura_coletiva.abrirModalCronogramaMes('${mesKey}')">
                     <td>${item.titulo}</td>
                     <td>${item.lc}</td>
                     <td>${this.formatarDataBR(item.data_cadastro)}</td>
@@ -504,11 +507,11 @@ let leitura_coletiva = {
                     <td style="white-space:nowrap">
                         <button class="btn btn-sm btn-warning text-dark fw-bold"
                                 style="background-color:#ff9800; border-color:#e68900;"
-                                onclick="leitura_coletiva.abrirModalEditarLC(${item.id})">
+                                onclick="event.stopPropagation(); leitura_coletiva.abrirModalEditarLC(${item.id})">
                             ✏️ Editar
                         </button>
                         <button class="btn btn-sm btn-danger text-white fw-bold ml-1"
-                                onclick="leitura_coletiva.excluirLC(${item.id}, '${(item.titulo || '').replace(/'/g, "\\'")}')">
+                                onclick="event.stopPropagation(); leitura_coletiva.excluirLC(${item.id}, '${(item.titulo || '').replace(/'/g, "\\'")}')">
                             🗑️ Excluir
                         </button>
                     </td>
@@ -579,6 +582,95 @@ let leitura_coletiva = {
                 <div class="alert alert-danger">Erro ao carregar dados.</div>
             `);
         }
+    },
+
+    // Abre o modal "Cronograma Mensal" com todas as LCs do mês (mesKey = 'yyyy-mm')
+    abrirModalCronogramaMes: async function (mesKey) {
+        if (!mesKey) return;
+
+        const [ano, mes] = mesKey.split('-');
+        $('#cronogramaMesSubtitulo').text(`Mês ${mes}/${ano}`);
+        $('#tabelaCronogramaMes').html('<div class="text-center text-muted py-3">Carregando...</div>');
+        $('#modalCronogramaMes').modal('show');
+
+        // Busca o cronograma completo: a listagem "atual" só traz os últimos 40 dias
+        let lista = [];
+        try {
+            const resp = await fetch('/php/api/base/menu_lateral/leiturasColetivas/listar_cronograma_lc.php');
+            const json = await resp.json();
+            if (!json.status) throw new Error(json.error || 'Resposta inválida');
+            lista = json.data || [];
+        } catch (e) {
+            console.error('Erro ao carregar cronograma do mês:', e);
+            $('#tabelaCronogramaMes').html('<div class="alert alert-danger">Erro ao carregar dados.</div>');
+            return;
+        }
+
+        const doMes = lista
+            .filter(i => (i.mes || '').toString().substring(0, 7) === mesKey)
+            .sort((a, b) => new Date(a.data_final) - new Date(b.data_final));
+
+        if (!doMes.length) {
+            $('#tabelaCronogramaMes').html('<div class="alert alert-info">Nenhuma leitura neste mês.</div>');
+            return;
+        }
+
+        const hoje = new Date();
+        const MS_DIA = 1000 * 60 * 60 * 24;
+
+        const calcPercentual = item => {
+            if (item.situacao === 'Lido') return 100;
+            if (item.percentual === null || item.percentual === undefined) return null;
+            return Math.round(parseFloat(item.percentual));
+        };
+        const calcSituacao = item => {
+            if (item.situacao === 'Lido') return 'Lido';
+            return calcPercentual(item) !== null ? 'Lendo' : (item.situacao || 'A começar');
+        };
+        const celulaPrazo = item => {
+            const diff = Math.ceil((new Date(item.data_final) - hoje) / MS_DIA);
+            if (diff <= 0)  return { txt: '<strong>Encerrado</strong>', style: 'background-color:#add8e6;' };
+            if (diff <= 5)  return { txt: diff, style: 'background-color:#e53935; color:#fff;' };
+            if (diff <= 10) return { txt: diff, style: 'background-color:#ff9800;' };
+            if (diff <= 15) return { txt: diff, style: 'background-color:#ffeb3b;' };
+            return { txt: diff, style: 'background-color:#a5d6a7;' };
+        };
+
+        let html = `
+            <table class="table table-striped table-hover mb-0">
+                <thead class="thead-dark">
+                    <tr>
+                        <th>Título</th>
+                        <th>LC</th>
+                        <th>Data Final</th>
+                        <th>Páginas</th>
+                        <th>Situação</th>
+                        <th>Prazo(dias)</th>
+                        <th>% Lido</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+
+        doMes.forEach(item => {
+            const prazo = celulaPrazo(item);
+            const perc  = calcPercentual(item);
+            html += `
+                <tr>
+                    <td>${item.titulo}</td>
+                    <td>${item.lc}</td>
+                    <td>${this.formatarDataBR(item.data_final)}</td>
+                    <td>${item.paginas}</td>
+                    <td>${calcSituacao(item)}</td>
+                    <td style="${prazo.style}">${prazo.txt}</td>
+                    <td>${perc === null ? '—' : perc + '%'}</td>
+                </tr>
+            `;
+        });
+
+        html += '</tbody></table>';
+
+        $('#tabelaCronogramaMes').html(`<div class="tabela-wrapper">${html}</div>`);
     },
 
     abrirModalEditarLC: function (id) {

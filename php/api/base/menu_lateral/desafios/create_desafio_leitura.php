@@ -26,13 +26,20 @@ echo json_encode([
 function PostMethod() {
     global $result_status, $result_error, $result_data;
 
+    // O livro vem da origem escolhida no modal (Livros, Skeelo, Audible...):
+    // id_livro = id na tabela da origem, id_local = LocalLeitura.id.
+    // A leitura correspondente é procurada em [Leituras].
+    // id_leitura direto continua aceito (compatibilidade).
     $id_leitura       = trim($_POST['id_leitura']       ?? '');
+    $id_livro         = trim($_POST['id_livro']         ?? '');
+    $id_local         = trim($_POST['id_local']         ?? '');
+    $titulo           = trim($_POST['titulo']           ?? '');
     $local_leitura    = trim($_POST['local_leitura']    ?? '');
     $nome_desafio     = trim($_POST['nome_desafio']     ?? '');
     $sequencia        = trim($_POST['sequencia']        ?? '');
     $natureza_desafio = trim($_POST['natureza_desafio'] ?? '');
 
-    if (empty($id_leitura) || !is_numeric($id_leitura)) {
+    if (!ctype_digit($id_leitura) && !ctype_digit($id_livro)) {
         $result_error = 'Selecione um livro válido.';
         return;
     }
@@ -40,7 +47,7 @@ function PostMethod() {
         $result_error = 'Selecione o nome do desafio.';
         return;
     }
-    if (empty($sequencia) || !is_numeric($sequencia) || (int)$sequencia < 1 || (int)$sequencia > 60) {
+    if (!ctype_digit($sequencia) || (int)$sequencia < 1 || (int)$sequencia > 60) {
         $result_error = 'Sequência deve ser um número entre 1 e 60.';
         return;
     }
@@ -48,74 +55,68 @@ function PostMethod() {
     try {
         $db = new DataBase();
 
-        // Busca o título da leitura para gravar junto (referência legível)
-        $tituloRow = null;
-        try {
-            $tituloRow = $db->GetOne(
-                "SELECT titulo, ISNULL(local_leitura, 'Biblioteca') AS local_leitura
-                 FROM [Biblioteca].[dbo].[Leituras]
-                 WHERE id = :id",
+        // ── Localiza a leitura do livro ─────────────────────────────
+        $leitura = null;
+        if (ctype_digit($id_leitura)) {
+            $leitura = $db->GetOne(
+                "SELECT id, titulo FROM [Biblioteca].[dbo].[Leituras] WHERE id = :id",
                 [':id' => (int)$id_leitura]
             );
-        } catch (Exception $e) { /* silencioso */ }
-
-        $titulo     = $tituloRow['titulo']        ?? null;
-        $localFinal = $local_leitura !== '' ? $local_leitura
-                    : ($tituloRow['local_leitura'] ?? null);
-
-        // Verifica duplicata: mesmo livro no mesmo desafio
-        $jaExiste = null;
-        try {
-            // Schema novo: busca por Titulo (mais confiável que IdLeitura repetido)
-            $jaExiste = $db->GetOne(
-                "SELECT TOP 1 Id FROM [Biblioteca].[dbo].[DesafiosLeitura]
-                 WHERE Titulo = :titulo AND NomeDesafio = :desafio",
-                [':titulo' => $titulo ?? '', ':desafio' => $nome_desafio]
-            );
-        } catch (Exception $e) {
-            // Coluna Titulo não existe — cai para verificação por IdLeitura
-            $jaExiste = $db->GetOne(
-                "SELECT TOP 1 Id FROM [Biblioteca].[dbo].[DesafiosLeitura]
-                 WHERE IdLeitura = :id AND NomeDesafio = :desafio",
-                [':id' => (int)$id_leitura, ':desafio' => $nome_desafio]
-            );
+        } else {
+            // 1º: pelo vínculo livro + origem (mais recente)
+            if (ctype_digit($id_local)) {
+                $leitura = $db->GetOne(
+                    "SELECT TOP 1 id, titulo
+                     FROM [Biblioteca].[dbo].[Leituras]
+                     WHERE id_livros = :idl AND id_local_leitura = :loc
+                     ORDER BY id DESC",
+                    [':idl' => (int)$id_livro, ':loc' => (int)$id_local]
+                );
+            }
+            // 2º: pelo título (leituras antigas sem vínculo)
+            if (!$leitura && $titulo !== '') {
+                $leitura = $db->GetOne(
+                    "SELECT TOP 1 id, titulo
+                     FROM [Biblioteca].[dbo].[Leituras]
+                     WHERE titulo = :t
+                     ORDER BY id DESC",
+                    [':t' => $titulo]
+                );
+            }
         }
 
+        if (!$leitura) {
+            $result_error = 'Este livro ainda não tem leitura registrada. '
+                          . 'Inicie a leitura dele antes de incluí-lo no desafio.';
+            return;
+        }
+
+        $idLeituraFinal = (int)$leitura['id'];
+
+        // ── Duplicata: mesma leitura no mesmo desafio ───────────────
+        $jaExiste = $db->GetOne(
+            "SELECT TOP 1 Id FROM [Biblioteca].[dbo].[DesafiosLeitura]
+             WHERE IdLeitura = :id AND NomeDesafio = :desafio",
+            [':id' => $idLeituraFinal, ':desafio' => $nome_desafio]
+        );
         if ($jaExiste) {
             $result_error = 'Este livro já está cadastrado neste desafio.';
             return;
         }
 
-        // INSERT — tenta schema com Titulo e cai para schema sem Titulo
-        try {
-            $db->ExecuteNonQuery(
-                "INSERT INTO [Biblioteca].[dbo].[DesafiosLeitura]
-                     (IdLeitura, Titulo, LocalLeitura, NomeDesafio, Sequencia, NaturezaDesafio, DataCadastro)
-                 VALUES (:id, :t, :p1, :p2, :p3, :p4, GETDATE())",
-                [
-                    ':id' => (int)$id_leitura,
-                    ':t'  => $titulo,
-                    ':p1' => $localFinal !== '' ? $localFinal : null,
-                    ':p2' => $nome_desafio,
-                    ':p3' => (int)$sequencia,
-                    ':p4' => $natureza_desafio !== '' ? $natureza_desafio : null,
-                ]
-            );
-        } catch (Exception $e) {
-            // Schema antigo sem coluna Titulo
-            $db->ExecuteNonQuery(
-                "INSERT INTO [Biblioteca].[dbo].[DesafiosLeitura]
-                     (IdLeitura, LocalLeitura, NomeDesafio, Sequencia, NaturezaDesafio, DataCadastro)
-                 VALUES (:id, :p1, :p2, :p3, :p4, GETDATE())",
-                [
-                    ':id' => (int)$id_leitura,
-                    ':p1' => $localFinal !== '' ? $localFinal : null,
-                    ':p2' => $nome_desafio,
-                    ':p3' => (int)$sequencia,
-                    ':p4' => $natureza_desafio !== '' ? $natureza_desafio : null,
-                ]
-            );
-        }
+        // NaturezaDesafio é NOT NULL na tabela: vazio vira ''
+        $db->ExecuteNonQuery(
+            "INSERT INTO [Biblioteca].[dbo].[DesafiosLeitura]
+                 (IdLeitura, LocalLeitura, NomeDesafio, Sequencia, NaturezaDesafio, DataCadastro)
+             VALUES (:id, :p1, :p2, :p3, :p4, GETDATE())",
+            [
+                ':id' => $idLeituraFinal,
+                ':p1' => $local_leitura !== '' ? $local_leitura : null,
+                ':p2' => $nome_desafio,
+                ':p3' => (int)$sequencia,
+                ':p4' => $natureza_desafio,
+            ]
+        );
 
         $result_status = true;
         $result_data   = ['message' => 'Livro incluído no desafio com sucesso.'];

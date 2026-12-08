@@ -53,8 +53,11 @@ let desafios = {
     // Monta a barra de filtros + div de resultado dentro do container,
     // preservando os valores que já estavam selecionados (ex.: após salvar).
     _montarFiltros: function (containerSel, prefixo, campos, fn) {
-        const anteriores = this._valoresFiltros(prefixo);
-        this._filtros[prefixo] = { campos, fn };
+        // Usa os últimos valores aplicados: a barra pode já ter sido trocada
+        // por "Carregando..." quando a lista é recarregada.
+        const cfgAnt     = this._filtros[prefixo];
+        const anteriores = (cfgAnt && cfgAnt.ultimos) || this._valoresFiltros(prefixo);
+        this._filtros[prefixo] = { campos, fn, ultimos: anteriores };
 
         const lblSt = 'font-size:0.82rem;font-weight:600';
         let html = '<div class="mb-3 d-flex flex-wrap align-items-end" style="gap:8px">';
@@ -106,7 +109,9 @@ let desafios = {
 
     _aplicarFiltros: function (prefixo) {
         const cfg = this._filtros[prefixo];
-        if (cfg) cfg.fn.call(this, this._valoresFiltros(prefixo));
+        if (!cfg) return;
+        cfg.ultimos = this._valoresFiltros(prefixo);
+        cfg.fn.call(this, cfg.ultimos);
     },
 
     _limparFiltros: function (prefixo) {
@@ -188,7 +193,9 @@ let desafios = {
         container.html('<p class="text-muted small">Carregando...</p>');
 
         try {
-            const resp = await fetch('/php/api/base/menu_lateral/desafios/listar_desafios.php');
+            const anoLeitura = this._lerAnoLeitura('dsf');
+            const resp = await fetch('/php/api/base/menu_lateral/desafios/listar_desafios.php'
+                                     + `?ano_leitura=${encodeURIComponent(anoLeitura)}`);
             const json = await resp.json();
 
             if (!json.status) {
@@ -197,11 +204,13 @@ let desafios = {
             }
 
             this._lista = json.data || [];
+            this._anoLeituraCarregado.dsf = anoLeitura;
 
             const anos = this._opcoesUnicas(this._lista, 'ano').reverse();
             this._montarFiltros('#desafiosContainer', 'dsf', [
                 { key: 'tematica', tipo: 'texto',  label: 'Temática', width: 220, placeholder: 'Digite a temática...' },
                 { key: 'ano',      tipo: 'select', label: 'Ano',      width: 110, opcoes: anos },
+                this._campoAnoLeitura(json.anos_leitura),
                 { key: 'situacao', tipo: 'select', label: 'Situação', width: 150, todos: 'Todas',
                   opcoes: ['Em andamento', 'Pausado', 'Concluído'] },
                 { key: 'ativo',    tipo: 'select', label: 'Registro', width: 120,
@@ -215,7 +224,32 @@ let desafios = {
         }
     },
 
+    // ─── Filtro "Leituras de" (ano das leituras contadas em Lidos) ─
+    // ''      → ano do próprio desafio (padrão)
+    // 'todos' → leituras de qualquer ano
+    // 'AAAA'  → só leituras concluídas naquele ano
+    // A contagem é feita no servidor, então trocar o valor recarrega a lista.
+
+    _anoLeituraCarregado: { dsf: '', dsa: '' },
+
+    _lerAnoLeitura: function (prefixo) {
+        const cfg = this._filtros[prefixo];
+        return (cfg && cfg.ultimos && cfg.ultimos.ano_leitura) || '';
+    },
+
+    _campoAnoLeitura: function (anos) {
+        return {
+            key: 'ano_leitura', tipo: 'select', label: 'Leituras de', width: 150,
+            todos: 'Ano do desafio',
+            opcoes: [{ v: 'todos', t: 'Todos os anos' }].concat(anos || []),
+        };
+    },
+
     filtrarAcompanhamento: function (f) {
+        if ((f.ano_leitura || '') !== this._anoLeituraCarregado.dsf) {
+            this.carregarAcompanhamento();
+            return;
+        }
         const lista = this._lista.filter(d =>
             this._contem(`${d.tematica || ''} ${d.descricao || ''}`, f.tematica) &&
             (!f.ano      || String(d.ano) === f.ano) &&
@@ -605,10 +639,13 @@ let desafios = {
         el.innerHTML = '<p class="text-muted small" style="margin:6px 0">Carregando...</p>';
 
         try {
-            const resp = await fetch('/php/api/base/menu_lateral/desafios/listar_desafios.php?ativos=1');
+            const anoLeitura = this._lerAnoLeitura('dsa');
+            const resp = await fetch('/php/api/base/menu_lateral/desafios/listar_desafios.php?ativos=1'
+                                     + `&ano_leitura=${encodeURIComponent(anoLeitura)}`);
             const json = await resp.json();
 
             this._andamento = (json.status ? json.data : []).filter(d => d.situacao === 'Em andamento');
+            this._anoLeituraCarregado.dsa = anoLeitura;
 
             if (this._andamento.length === 0) {
                 el.innerHTML = '<p class="text-muted small" style="margin:6px 0">Nenhum desafio em andamento.</p>';
@@ -619,6 +656,7 @@ let desafios = {
                 { key: 'tematica', tipo: 'texto',  label: 'Desafio', width: 220, placeholder: 'Digite o desafio...' },
                 { key: 'ano',      tipo: 'select', label: 'Ano',     width: 110,
                   opcoes: this._opcoesUnicas(this._andamento, 'ano').reverse() },
+                this._campoAnoLeitura(json.anos_leitura),
             ], this.filtrarAndamento);
 
             this._aplicarFiltros('dsa');
@@ -629,6 +667,10 @@ let desafios = {
     },
 
     filtrarAndamento: function (f) {
+        if ((f.ano_leitura || '') !== this._anoLeituraCarregado.dsa) {
+            this.carregarAndamento();
+            return;
+        }
         const lista = this._andamento.filter(d =>
             this._contem(`${d.tematica || ''} ${d.descricao || ''}`, f.tematica) &&
             (!f.ano || String(d.ano) === f.ano)
@@ -679,22 +721,175 @@ let desafios = {
         $('#dsaResultado').html(html);
     },
 
+    // ─── PRÊMIOS LITERÁRIOS (laureados, ex.: Nobel) ──────────────
+    // Colunas do livro (Título, Autor, Tema, Páginas, Status) só aparecem
+    // quando algum laureado já tem livro preenchido na tabela.
+
+    _premios: [],
+
+    carregarPremios: async function () {
+        const container = $('#premiosDesafiosContainer');
+        if (!container.length) return;
+        container.html('<p class="text-muted small">Carregando...</p>');
+
+        try {
+            const resp = await fetch('/php/api/base/menu_lateral/desafios/listar_premios_desafios.php');
+            const json = await resp.json();
+
+            if (!json.status) {
+                container.html(`<div class="alert alert-warning">${this._esc(json.error || 'Erro ao carregar.')}</div>`);
+                return;
+            }
+
+            this._premios = json.data || [];
+
+            this._montarFiltros('#premiosDesafiosContainer', 'prm', [
+                { key: 'premio',   tipo: 'select', label: 'Prêmio',   width: 230,
+                  opcoes: this._opcoesUnicas(this._premios, 'premio') },
+                { key: 'laureado', tipo: 'texto',  label: 'Laureado', width: 200, placeholder: 'Digite o nome...' },
+                { key: 'ano',      tipo: 'texto',  label: 'Ano',      width: 90,  placeholder: 'Ex: 1990' },
+                { key: 'pais',     tipo: 'select', label: 'País',     width: 170,
+                  opcoes: this._opcoesUnicas(this._premios, 'pais') },
+                { key: 'genero',   tipo: 'select', label: 'Gênero',   width: 120,
+                  opcoes: this._opcoesUnicas(this._premios, 'genero') },
+                { key: 'livro',    tipo: 'select', label: 'Livro',    width: 150,
+                  opcoes: [{ v: 'com', t: 'Com livro' }, { v: 'sem', t: 'Sem livro' }] },
+            ], this.filtrarPremios);
+
+            this._aplicarFiltros('prm');
+        } catch (e) {
+            console.error('Erro ao carregar prêmios:', e);
+            container.html('<div class="alert alert-danger">Erro ao carregar dados.</div>');
+        }
+    },
+
+    filtrarPremios: function (f) {
+        const lista = this._premios.filter(p =>
+            (!f.premio || p.premio === f.premio) &&
+            this._contem(p.laureado, f.laureado) &&
+            (!f.ano    || String(p.ano || '').indexOf(f.ano) !== -1) &&
+            (!f.pais   || p.pais === f.pais) &&
+            (!f.genero || p.genero === f.genero) &&
+            (!f.livro  || (f.livro === 'com' ? !!p.titulo : !p.titulo))
+        );
+        this._renderPremios(lista);
+    },
+
+    _renderPremios: function (lista) {
+        const container = $('#prmResultado');
+
+        if (!this._premios.length) {
+            container.html('<p class="text-muted">Nenhum prêmio cadastrado.</p>');
+            return;
+        }
+
+        const esc       = v => this._esc(v);
+        const comLivro  = this._premios.some(p => p.titulo);   // mostra colunas do livro?
+        const thSt      = 'padding:7px 10px;border-bottom:2px solid #dee2e6;white-space:nowrap';
+        const td        = 'padding:6px 10px';
+
+        // Um laureado pode ter várias linhas (uma por livro)
+        let html = this._contador(lista.length, this._premios.length, 'registro', 'registros');
+
+        if (!lista.length) {
+            container.html(html + '<p class="text-muted small">Nenhum laureado encontrado com os filtros selecionados.</p>');
+            return;
+        }
+
+        html += `<div style="max-height:600px;overflow:auto;border:1px solid #dee2e6;border-radius:4px">
+            <table style="width:100%;border-collapse:collapse;font-size:0.85rem">
+                <thead style="background:#f8f9fa;position:sticky;top:0;z-index:1">
+                    <tr>
+                        <th style="${thSt};text-align:left">Prêmio</th>
+                        <th style="${thSt};text-align:center">Ano</th>
+                        <th style="${thSt};text-align:left">Laureado</th>
+                        <th style="${thSt};text-align:left">País</th>
+                        <th style="${thSt};text-align:center">Gênero</th>
+                        <th style="${thSt};text-align:left">Observação</th>
+                        ${comLivro ? `
+                        <th style="${thSt};text-align:left">Título</th>
+                        <th style="${thSt};text-align:left">Autor</th>
+                        <th style="${thSt};text-align:left">Tema</th>
+                        <th style="${thSt};text-align:center">Páginas</th>
+                        <th style="${thSt};text-align:center">Status</th>` : ''}
+                    </tr>
+                </thead>
+                <tbody>`;
+
+        lista.forEach(p => {
+            html += `<tr style="border-bottom:1px solid #dee2e6">
+                <td style="${td};font-weight:500">${esc(p.premio)}</td>
+                <td style="${td};text-align:center">${esc(p.ano || '—')}</td>
+                <td style="${td}">${esc(p.laureado || '—')}</td>
+                <td style="${td};color:#555">${esc(p.pais || '—')}</td>
+                <td style="${td};text-align:center;color:#555">${esc(p.genero || '—')}</td>
+                <td style="${td};color:#555;max-width:220px;word-break:break-word">${esc(p.observacao || '')}</td>
+                ${comLivro ? `
+                <td style="${td};max-width:240px;word-break:break-word">${esc(p.titulo || '—')}</td>
+                <td style="${td};color:#555">${esc(p.titulo ? (p.autor || p.laureado || '—') : '—')}</td>
+                <td style="${td};color:#555">${esc(p.tema || '—')}</td>
+                <td style="${td};text-align:center">${esc(p.paginas || '—')}</td>
+                <td style="${td};text-align:center;white-space:nowrap">
+                    ${p.status_leitura
+                        ? `<span style="padding:2px 8px;border-radius:4px;font-size:0.78rem;font-weight:600;${this._statusStyle(p.status_leitura)}">${esc(p.status_leitura)}</span>`
+                        : '—'}
+                </td>` : ''}
+            </tr>`;
+        });
+
+        html += '</tbody></table></div>';
+        container.html(html);
+    },
+
     // ─── INCLUIR LIVRO NO DESAFIO ────────────────────────────────
 
     _timerBuscaLivro: null,
     _ultimasBuscasLivros: [],
 
     iniciarModalLivroDesafio: function () {
-        $('#ld_busca_titulo').val('');
-        $('#ld_sugestoes').hide().empty();
-        $('#ld_id_leitura').val('');
-        $('#ld_painel_dados').hide();
-        $('#ld_autor, #ld_sexo, #ld_paginas, #ld_nacionalidade, #ld_tema, #ld_mes').val('');
+        this._limparLivroDesafio();
+        $('#ld_busca_titulo').prop('disabled', true).attr('placeholder', 'Selecione a origem primeiro');
         const seq = $('#ld_sequencia').empty().append('<option value="">—</option>');
         for (let i = 1; i <= 60; i++) seq.append(`<option value="${i}">${i}</option>`);
         $('#ld_natureza').val('');
         $('#ld_mensagem').empty();
+        this.carregarLocaisLivroDesafio();
         this.carregarDesafiosSelect();
+    },
+
+    _limparLivroDesafio: function () {
+        clearTimeout(this._timerBuscaLivro);
+        this._ultimasBuscasLivros = [];
+        $('#ld_busca_titulo').val('');
+        $('#ld_sugestoes').hide().empty();
+        $('#ld_id_livro').val('');
+        $('#ld_painel_dados').hide();
+        $('#ld_autor, #ld_sexo, #ld_paginas, #ld_nacionalidade, #ld_tema, #ld_status').val('');
+    },
+
+    // ─── Origem (tabela LocalLeitura), igual ao TBR ──────────────
+    carregarLocaisLivroDesafio: async function () {
+        const sel = $('#ld_local').html('<option value="">Selecione a origem...</option>');
+        try {
+            const resp = await fetch('/php/api/base/menu_lateral/leiturasColetivas/listar_local_leitura.php');
+            const json = await resp.json();
+            (json.status ? (json.data || []) : []).forEach(l => {
+                sel.append(`<option value="${this._esc(l.vLocal_Leitura)}"
+                                    data-id="${parseInt(l.id)}"
+                                    data-tabela="${this._esc(l.vTabelaVinculada)}">${this._esc(l.vLocal_Leitura)}</option>`);
+            });
+        } catch (e) {
+            console.error('Erro ao carregar origens:', e);
+        }
+    },
+
+    onLocalLivroDesafioChange: function () {
+        this._limparLivroDesafio();
+        const temOrigem = !!$('#ld_local').val();
+        $('#ld_busca_titulo')
+            .prop('disabled', !temOrigem)
+            .attr('placeholder', temOrigem ? 'Digite pelo menos 3 letras...' : 'Selecione a origem primeiro');
+        if (temOrigem) $('#ld_busca_titulo').trigger('focus');
     },
 
     carregarDesafiosSelect: async function () {
@@ -715,34 +910,43 @@ let desafios = {
         const q   = (valor || '').trim();
         const box = $('#ld_sugestoes');
 
-        if (q.length === 0) {
-            box.hide().empty();
-            $('#ld_id_leitura').val('');
-            $('#ld_painel_dados').hide();
-            return;
-        }
+        // Ao digitar de novo, o livro escolhido antes deixa de valer
+        $('#ld_id_livro').val('');
+        $('#ld_painel_dados').hide();
+        clearTimeout(this._timerBuscaLivro);
+
         if (q.length < 3) {
             box.hide().empty();
             return;
         }
 
-        clearTimeout(this._timerBuscaLivro);
         this._timerBuscaLivro = setTimeout(() => this._buscarLivroDesafioAgora(q), 300);
     },
 
+    // Busca o livro na tabela da origem escolhida (mesmo endpoint do TBR)
     _buscarLivroDesafioAgora: async function (q) {
-        const box = $('#ld_sugestoes');
+        const box    = $('#ld_sugestoes');
+        const tabela = $('#ld_local option:selected').data('tabela') || '';
+        if (!tabela) { box.hide().empty(); return; }
+
         box.show().html('<div style="padding:8px 10px;color:#6c757d;font-size:0.85rem">Buscando...</div>');
 
         try {
-            const resp = await fetch(
-                '/php/api/base/menu_lateral/desafios/buscar_leituras_desafio.php?titulo=' +
-                encodeURIComponent(q)
-            );
+            const body = new FormData();
+            body.append('tabela',    tabela);
+            body.append('titulo',    q);
+            body.append('releitura', 'todos');
+
+            const resp = await fetch('/php/api/base/menu_lateral/TBR/buscar_livro_tbr.php', { method: 'POST', body });
             const json = await resp.json();
 
+            // Ignora respostas atrasadas (o texto ou a origem mudaram)
+            if ($('#ld_busca_titulo').val().trim() !== q ||
+                ($('#ld_local option:selected').data('tabela') || '') !== tabela) return;
+
             if (!json.status || !json.data || !json.data.length) {
-                box.html('<div style="padding:8px 10px;color:#6c757d;font-size:0.85rem">Nenhuma leitura encontrada.</div>');
+                box.html(`<div style="padding:8px 10px;color:#6c757d;font-size:0.85rem">
+                              ${this._esc(json.error || 'Nenhum livro encontrado nesta origem.')}</div>`);
                 return;
             }
 
@@ -756,58 +960,55 @@ let desafios = {
 
     _renderSugestoesLivro: function (lista) {
         const box = $('#ld_sugestoes');
-        const corStatus = { 'Lido': '#28a745', 'Em andamento': '#fd7e14' };
         let html = '';
-        lista.forEach(l => {
-            const cor  = corStatus[l.status_leitura] || '#6c757d';
-            const info = [
-                l.autor         || '',
-                l.local_leitura || '',
-                l.mes           || '',
-            ].filter(Boolean).join(' · ');
+        lista.forEach((l, idx) => {
+            const info = [l.autor, l.paginas ? `${l.paginas} pág.` : '', l.status]
+                .filter(Boolean).map(v => this._esc(v)).join(' · ');
             html += `
                 <div style="padding:7px 10px;cursor:pointer;border-bottom:1px solid #f0f0f0;font-size:0.85rem"
-                     onclick="desafios.selecionarLivroDesafio(${l.id})"
+                     onclick="desafios.selecionarLivroDesafio(${idx})"
                      onmouseover="this.style.background='#f8f9fa'"
                      onmouseout="this.style.background=''">
-                    <div style="font-weight:500">${l.titulo}</div>
-                    <div style="font-size:0.78rem;color:#6c757d">
-                        ${info ? info + ' · ' : ''}<span style="color:${cor}">${l.status_leitura}</span>
-                    </div>
+                    <div style="font-weight:500">${this._esc(l.titulo)}</div>
+                    ${info ? `<div style="font-size:0.78rem;color:#6c757d">${info}</div>` : ''}
                 </div>`;
         });
         box.html(html).show();
     },
 
-    selecionarLivroDesafio: function (id) {
-        const livro = (this._ultimasBuscasLivros || []).find(l => parseInt(l.id) === id);
+    selecionarLivroDesafio: function (idx) {
+        const livro = (this._ultimasBuscasLivros || [])[idx];
         if (!livro) return;
 
         $('#ld_busca_titulo').val(livro.titulo);
-        $('#ld_id_leitura').val(livro.id);
+        $('#ld_id_livro').val(livro.id);
         $('#ld_sugestoes').hide().empty();
 
         $('#ld_autor').val(livro.autor || '');
         $('#ld_sexo').val(livro.sexo_autor || '');
         $('#ld_paginas').val(livro.paginas || '');
-        $('#ld_nacionalidade').val(livro.nacionalidade || '');
+        $('#ld_nacionalidade').val(livro.pais || '');
         $('#ld_tema').val(livro.tema || '');
-        $('#ld_mes').val(livro.mes || '');
+        $('#ld_status').val(livro.status || '');
         $('#ld_painel_dados').show();
     },
 
     salvarLivroDesafio: async function () {
-        const id_leitura   = $('#ld_id_leitura').val();
+        const optLocal     = $('#ld_local option:selected');
+        const id_livro     = $('#ld_id_livro').val();
         const nome_desafio = $('#ld_nome_desafio').val();
         const sequencia    = $('#ld_sequencia').val();
 
-        if (!id_leitura)   { this._msg('ld', 'danger', 'Selecione um livro da lista de sugestões.'); return; }
-        if (!nome_desafio) { this._msg('ld', 'danger', 'Selecione o nome do desafio.'); return; }
-        if (!sequencia)    { this._msg('ld', 'danger', 'Selecione a sequência.'); return; }
+        if (!optLocal.val()) { this._msg('ld', 'danger', 'Selecione a origem do livro.'); return; }
+        if (!id_livro)       { this._msg('ld', 'danger', 'Selecione um livro da lista de sugestões.'); return; }
+        if (!nome_desafio)   { this._msg('ld', 'danger', 'Selecione o nome do desafio.'); return; }
+        if (!sequencia)      { this._msg('ld', 'danger', 'Selecione a sequência.'); return; }
 
         const body = new FormData();
-        body.append('id_leitura',       id_leitura);
-        body.append('local_leitura',    '');
+        body.append('id_livro',         id_livro);
+        body.append('id_local',         optLocal.data('id'));
+        body.append('local_leitura',    optLocal.val());
+        body.append('titulo',           $('#ld_busca_titulo').val().trim());
         body.append('nome_desafio',     nome_desafio);
         body.append('sequencia',        sequencia);
         body.append('natureza_desafio', $('#ld_natureza').val().trim());

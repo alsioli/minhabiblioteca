@@ -120,6 +120,18 @@ function GetMethod() {
                         AND {$condAno}
                   )
             ), 0) ELSE 0 END
+            +
+            -- Conta lidos via LeiturasClubinho
+            CASE WHEN d.tematica = N'Clubinho Paloma Lima' THEN COALESCE((
+                SELECT COUNT(DISTINCT lc.Livro)
+                FROM [Biblioteca].[dbo].[LeiturasClubinho] lc
+                WHERE EXISTS (
+                      SELECT 1 FROM [Biblioteca].[dbo].[Leituras] lx
+                      WHERE lx.titulo = lc.Livro
+                        AND lx.data_fim IS NOT NULL
+                        AND {$condAno}
+                  )
+            ), 0) ELSE 0 END
             AS livros_lidos
         FROM [Biblioteca].[dbo].[ListaDesafios] d
         WHERE (:filtroAtivo = 0 OR d.bAtivo = 1)

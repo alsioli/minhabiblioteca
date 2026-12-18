@@ -1,5 +1,4 @@
-
-<script src="/php/pages/base/components/menu_lateral/desafios/index.js"></script>
+<!-- O index.js é carregado por menuLateral via $.getScript (não incluir aqui). -->
 
 <!-- =============================================
      Modal: Novo Desafio

@@ -4,6 +4,18 @@
     <main id="mainConteudo" class="conteudo">
         <div class="container-fluid pt-3 pb-4">
 
+            <!-- Exportar tabelas para Excel (public/assets/js/exportar_excel.js) -->
+            <div class="d-flex flex-wrap justify-content-end align-items-center mb-3" style="gap:8px">
+                <label for="exp_tabela" class="mb-0" style="font-size:0.85rem;font-weight:600;color:#555">Exportar para Excel:</label>
+                <select id="exp_tabela" class="form-control form-control-sm" style="width:300px" disabled>
+                    <option value="">Carregando tabelas...</option>
+                </select>
+                <button id="exp_botao" type="button" class="btn btn-sm btn-success"
+                        onclick="exportadorExcel.exportar()">
+                    Exportar Excel
+                </button>
+            </div>
+
             <!-- Linha 1: Leituras em Andamento | Livros Não Lidos Antigos -->
             <div class="row align-items-stretch">
 
@@ -188,6 +200,8 @@
 </div>
 
 <script>
+    if (window.exportadorExcel) exportadorExcel.iniciar();
+
     $.getScript('/php/pages/base/components/main/dashboard.js')
         .done(function () {
             if (window.dashboard) dashboard.init();

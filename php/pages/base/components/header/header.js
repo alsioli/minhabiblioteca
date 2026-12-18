@@ -201,6 +201,7 @@ window.voltarParaInicio = function () {
         if (innerHtml) {
             $('#mainConteudo').html(innerHtml);
         }
+        if (window.exportadorExcel) exportadorExcel.iniciar();
         $.getScript('/php/pages/base/components/main/dashboard.js')
             .done(function () {
                 if (window.dashboard) dashboard.init();

@@ -27,6 +27,9 @@
     <script src="/public/assets/libs/attrchange_ext.js"></script> 
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
+    <!-- Exportar tabelas para Excel (barra da página inicial) -->
+    <script src="/public/assets/js/exportar_excel.js"></script>
+
 
     <!-- Bootstrap -->
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>

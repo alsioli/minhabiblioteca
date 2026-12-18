@@ -33,6 +33,8 @@ function GetMethod() {
             SELECT
                 l.titulo,
                 MAX(l.autor)    AS autor,
+                MAX(l.tema)     AS tema,
+                MAX(l.paginas)  AS paginas,
                 MIN(l.data_fim) AS data_fim   -- MIN ignora NULL: 1ª conclusão
             FROM [Biblioteca].[dbo].[Leituras] l
             GROUP BY l.titulo
@@ -133,6 +135,42 @@ function GetMethod() {
             LEFT JOIN lt ON lt.titulo = gn.[Título]
             WHERE NULLIF(LTRIM(RTRIM(gn.[Título])), N'') IS NOT NULL
 
+            UNION ALL
+
+            -- ── LeiturasClubinho: livros do clube, na ordem do calendário
+            -- Categoria = mês do clube (MM/AAAA); sem data → 'AAAA (mês a definir)'.
+            -- Status: o de [Leituras] prevalece; sem leitura, usa o Status da
+            -- tabela (nchar, por isso o RTRIM). Tema e páginas vêm da leitura.
+            SELECT
+                'CLUBINHO'                         AS origem,
+                N'Clubinho Paloma Lima'            AS tematica,  -- igual ao nome em ListaDesafios
+                lc.Livro                           AS titulo,
+                COALESCE(lt.autor, lc.Autor)       AS autor,
+                CASE
+                    WHEN lt.data_fim IS NOT NULL THEN 'Lido'
+                    WHEN lt.titulo   IS NOT NULL THEN 'Lendo'
+                    ELSE ISNULL(NULLIF(RTRIM(lc.Status), N''), 'Não Lido')
+                END                                AS status_leitura,
+                lt.data_fim                        AS data_ordem,
+                -- Livros sem data vão para o fim do ano deles (NULL ordenaria primeiro)
+                ROW_NUMBER() OVER (ORDER BY
+                    COALESCE(lc.MesAno, lc.Inicio,
+                             DATEFROMPARTS(ISNULL(lc.Ano, 9999), 12, 31)),
+                    lc.Id) AS seq_origem,
+                CASE
+                    WHEN COALESCE(lc.MesAno, lc.Inicio) IS NOT NULL
+                        THEN RIGHT(CONVERT(VARCHAR(10), COALESCE(lc.MesAno, lc.Inicio), 103), 7)
+                    WHEN lc.Ano IS NOT NULL
+                        THEN CAST(lc.Ano AS NVARCHAR(4)) + N' (mês a definir)'
+                    ELSE N'Sem data'
+                END
+                    + CASE WHEN lc.DatasEstimadas = 1 THEN N' (estimada)' ELSE N'' END AS categoria,
+                lt.tema                            AS tema,
+                lt.paginas                         AS paginas
+            FROM [Biblioteca].[dbo].[LeiturasClubinho] lc
+            LEFT JOIN lt ON lt.titulo = lc.Livro
+            WHERE NULLIF(LTRIM(RTRIM(lc.Livro)), N'') IS NOT NULL
+
         ),
         marcado AS (
             SELECT
@@ -142,7 +180,7 @@ function GetMethod() {
             FROM base b
         ),
         filtrado AS (
-            -- Desafio50Antes50, Jabuti e Nobel mostram sempre a lista completa.
+            -- Desafio50Antes50, Jabuti, Nobel e Clubinho mostram sempre a lista completa.
             -- DesafioSignos: se o signo (categoria) já tem um livro lido,
             -- esconde as demais opções daquele signo.
             SELECT *
@@ -157,10 +195,11 @@ function GetMethod() {
             ROW_NUMBER() OVER (
                 PARTITION BY tematica
                 ORDER BY
-                    -- Nobel: só ano e laureado (seq_origem); demais: lidos primeiro, por data
-                    CASE WHEN origem = 'NOBEL'      THEN 0
+                    -- Nobel e Clubinho: ordem fixa (ano/laureado, calendário do clube)
+                    -- pelo seq_origem; demais: lidos primeiro, por data
+                    CASE WHEN origem IN ('NOBEL', 'CLUBINHO') THEN 0
                          WHEN data_ordem IS NULL    THEN 1 ELSE 0 END,
-                    CASE WHEN origem = 'NOBEL' THEN NULL ELSE data_ordem END ASC,
+                    CASE WHEN origem IN ('NOBEL', 'CLUBINHO') THEN NULL ELSE data_ordem END ASC,
                     seq_origem  ASC,
                     titulo      ASC
             ) AS sequencia,

@@ -1,4 +1,7 @@
-let desafios = {
+// "var" (e não "let"): este arquivo é recarregado via $.getScript a cada
+// abertura de tela; com "let" a 2ª carga dá "already been declared" e a
+// versão antiga do objeto continua valendo.
+var desafios = {
 
     _lista: [],               // cache da lista atual
     _livrosDesafioCache: {},  // cache livros por local
@@ -52,12 +55,12 @@ let desafios = {
 
     // Monta a barra de filtros + div de resultado dentro do container,
     // preservando os valores que já estavam selecionados (ex.: após salvar).
-    _montarFiltros: function (containerSel, prefixo, campos, fn) {
+    _montarFiltros: function (containerSel, prefixo, campos, fn, opts) {
         // Usa os últimos valores aplicados: a barra pode já ter sido trocada
         // por "Carregando..." quando a lista é recarregada.
         const cfgAnt     = this._filtros[prefixo];
         const anteriores = (cfgAnt && cfgAnt.ultimos) || this._valoresFiltros(prefixo);
-        this._filtros[prefixo] = { campos, fn, ultimos: anteriores };
+        this._filtros[prefixo] = { campos, fn, ultimos: anteriores, filtrada: [] };
 
         const lblSt = 'font-size:0.82rem;font-weight:600';
         let html = '<div class="mb-3 d-flex flex-wrap align-items-end" style="gap:8px">';
@@ -86,6 +89,11 @@ let desafios = {
         html += `<button class="btn btn-outline-secondary btn-sm" onclick="desafios._limparFiltros('${prefixo}')">
                      Limpar
                  </button>
+                 ${opts && opts.exportar ? `
+                 <button class="btn btn-outline-success btn-sm" title="Exporta os registros filtrados"
+                         onclick="desafios.exportarExcel('${prefixo}')">
+                     <i class="bi bi-file-earmark-excel"></i> Exportar Excel
+                 </button>` : ''}
             </div>
             <div id="${prefixo}Resultado"></div>`;
 
@@ -119,6 +127,120 @@ let desafios = {
         if (!cfg) return;
         cfg.campos.forEach(c => $(`#${prefixo}_${c.key}`).val(''));
         this._aplicarFiltros(prefixo);
+    },
+
+    // ─── EXPORTAR PARA EXCEL ─────────────────────────────────────
+    // Exporta a última lista filtrada (e ordenada) da aba. A biblioteca
+    // SheetJS só é baixada na primeira exportação.
+
+    _xlsxPromise: null,
+
+    _carregarXLSX: function () {
+        if (window.XLSX) return Promise.resolve();
+        if (!this._xlsxPromise) {
+            this._xlsxPromise = new Promise((resolve, reject) => {
+                const s = document.createElement('script');
+                s.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+                s.onload  = () => resolve();
+                s.onerror = () => { this._xlsxPromise = null; reject(new Error('Falha ao carregar SheetJS')); };
+                document.head.appendChild(s);
+            });
+        }
+        return this._xlsxPromise;
+    },
+
+    // 'AAAA-MM-DD...' ou 'DD/MM/AAAA' → Date (sem hora); vazio → null
+    _paraData: function (val) {
+        if (!val) return null;
+        const s = String(val).trim();
+        let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+        m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+        if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+        return s;
+    },
+
+    _num: function (val) {
+        const n = parseInt(val);
+        return isNaN(n) ? null : n;
+    },
+
+    // Colunas exportadas por aba: [cabeçalho, função(item) → valor, largura]
+    _colunasExport: {
+        dsf: {
+            arquivo: 'desafios',
+            aba: 'Desafios',
+            colunas: [
+                ['Temática',     d => d.tematica || '', 35],
+                ['Descrição',    d => d.descricao || '', 45],
+                ['Ano',          d => desafios._num(d.ano), 8],
+                ['Meta',         d => desafios._num(d.meta_livros), 8],
+                ['Lidos',        d => parseInt(d.livros_lidos) || 0, 8],
+                ['Progresso (%)', d => {
+                    const meta = parseInt(d.meta_livros) || 0;
+                    return meta > 0 ? +Math.min(((parseInt(d.livros_lidos) || 0) / meta) * 100, 100).toFixed(1) : null;
+                }, 13],
+                ['Situação',     d => d.situacao || '', 14],
+                ['Início',       d => desafios._paraData(d.data_inicio), 12],
+                ['Fim',          d => desafios._paraData(d.data_fim), 12],
+                ['Registro',     d => parseInt(d.bAtivo) === 1 ? 'Ativa' : 'Inativa', 10],
+            ],
+        },
+        lvd: {
+            arquivo: 'livros_desafios',
+            aba: 'Livros dos Desafios',
+            colunas: [
+                ['Desafio',   i => i.tematica || '', 30],
+                ['Sequência', i => desafios._num(i.sequencia), 10],
+                ['Título',    i => i.titulo || '', 40],
+                ['Autor',     i => i.autor || '', 28],
+                ['Status',    i => i.status_leitura || '', 10],
+                ['Categoria', i => i.categoria || '', 22],
+                ['Tema',      i => i.tema || '', 22],
+                ['Páginas',   i => desafios._num(i.paginas), 9],
+                ['Data',      i => desafios._paraData(i.data_referencia), 12],
+            ],
+        },
+    },
+
+    exportarExcel: async function (prefixo) {
+        const cfg  = this._filtros[prefixo];
+        const def  = this._colunasExport[prefixo];
+        const lista = (cfg && cfg.filtrada) || [];
+        if (!def) return;
+
+        if (!lista.length) {
+            Swal.fire({ title: 'Nada para exportar', text: 'Nenhum registro com os filtros selecionados.',
+                        icon: 'info', confirmButtonText: 'OK' });
+            return;
+        }
+
+        try {
+            await this._carregarXLSX();
+        } catch (e) {
+            console.error(e);
+            Swal.fire({ title: 'Erro', text: 'Não foi possível carregar a biblioteca do Excel. Verifique a conexão com a internet.',
+                        icon: 'error', confirmButtonText: 'OK' });
+            return;
+        }
+
+        const linhas = [def.colunas.map(c => c[0])];
+        lista.forEach(item => linhas.push(def.colunas.map(c => {
+            const v = c[1](item);
+            return v === undefined ? null : v;
+        })));
+
+        const ws = XLSX.utils.aoa_to_sheet(linhas, { cellDates: true, dateNF: 'dd/mm/yyyy' });
+        ws['!cols'] = def.colunas.map(c => ({ wch: c[2] || 15 }));
+        ws['!autofilter'] = { ref: ws['!ref'] };
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, def.aba.slice(0, 31));
+
+        const h = new Date();
+        const p = n => String(n).padStart(2, '0');
+        const stamp = `${h.getFullYear()}-${p(h.getMonth() + 1)}-${p(h.getDate())}`;
+        XLSX.writeFile(wb, `${def.arquivo}_${stamp}.xlsx`);
     },
 
     _contador: function (qtd, total, singular, plural) {
@@ -215,7 +337,7 @@ let desafios = {
                   opcoes: ['Em andamento', 'Pausado', 'Concluído'] },
                 { key: 'ativo',    tipo: 'select', label: 'Registro', width: 120,
                   opcoes: [{ v: '1', t: 'Ativos' }, { v: '0', t: 'Inativos' }] },
-            ], this.filtrarAcompanhamento);
+            ], this.filtrarAcompanhamento, { exportar: true });
 
             this._aplicarFiltros('dsf');
         } catch (e) {
@@ -256,6 +378,7 @@ let desafios = {
             (!f.situacao || d.situacao === f.situacao) &&
             (!f.ativo    || String(parseInt(d.bAtivo) === 1 ? 1 : 0) === f.ativo)
         );
+        this._filtros.dsf.filtrada = lista;
         this._renderTabela(lista);
     },
 
@@ -450,7 +573,7 @@ let desafios = {
                       { v: '301_400', t: '301 a 400' },
                       { v: 'mais400', t: 'Mais de 400' },
                   ] },
-            ], this.filtrarLivros);
+            ], this.filtrarLivros, { exportar: true });
 
             this._aplicarFiltros('lvd');
         } catch (e) {
@@ -503,6 +626,7 @@ let desafios = {
             });
         }
 
+        this._filtros.lvd.filtrada = lista;
         this._renderLivrosDesafios(lista, f);
     },
 

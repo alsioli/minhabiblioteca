@@ -116,7 +116,6 @@ function PostMethod() {
         'pais'          => 'pais',
         'tipo_midia'    => 'tipo_midia',
         'favorito'      => 'favorito',
-        'biblion_tipo'  => 'biblion_tipo',
         // Exclusivos Biblioteca
         'sexo_autor'    => 'sexo_autor',
         'nacionalidade' => 'nacionalidade',
@@ -134,6 +133,11 @@ function PostMethod() {
         if (isset($data[$formField]) && trim($data[$formField]) !== '') {
             $dadosCorrigidos[$dbField] = $data[$formField];
         }
+    }
+
+    // Biblion: "Tipo Biblion" é gravado na coluna tipo_midia (não existe biblion_tipo)
+    if ($local === 'Biblion' && trim($data['biblion_tipo'] ?? '') !== '') {
+        $dadosCorrigidos['tipo_midia'] = trim($data['biblion_tipo']);
     }
 
     // Nome do autor sem espaços sobrando (igual ao gravado na Lista de Escritores)

@@ -165,7 +165,7 @@
             </div>
           </div>
 
-          <!-- ── Biblion: biblion_tipo ──────────────────────────────────── -->
+          <!-- ── Biblion: biblion_tipo (gravado em LivrosBiblion.tipo_midia) ── -->
           <div id="secao_biblion" style="display:none">
             <div class="grupo">
               <label>Tipo Biblion</label>

@@ -110,7 +110,6 @@ function PostMethod() {
         'pais'        => 'pais',
         'tipo_midia'  => 'tipo_midia',
         'favorito'    => 'favorito',
-        'biblion_tipo'=> 'biblion_tipo',
         // Campos exclusivos da tabela Biblioteca (Livros)
         'sexo_autor'  => 'sexo_autor',
         'nacionalidade'=> 'nacionalidade',
@@ -128,6 +127,12 @@ function PostMethod() {
         if (isset($data[$formField]) && trim($data[$formField]) !== '') {
             $dadosCorrigidos[$dbField] = $data[$formField];
         }
+    }
+
+    // Biblion: o campo "Tipo Biblion" do formulário é gravado na coluna tipo_midia
+    // (LivrosBiblion não tem coluna biblion_tipo)
+    if ($localCadastro === 'Biblion' && trim($data['biblion_tipo'] ?? '') !== '') {
+        $dadosCorrigidos['tipo_midia'] = trim($data['biblion_tipo']);
     }
 
     // Nome do autor sem espaços sobrando (igual ao gravado na Lista de Escritores)
